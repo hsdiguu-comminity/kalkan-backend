@@ -4,13 +4,14 @@ import helmet from "helmet";
 import { loadEnv, type AppConfig } from "./config/env.js";
 import { createErrorHandler, notFoundHandler } from "./middlewares/errorHandler.js";
 import { byIp, createRateLimit } from "./middlewares/rateLimit.js";
+import authRouter from "./modules/auth/auth.routes.js";
 
 // Tüm API için IP başına genel sınır. Hassas uç noktalar (ör. 2FA doğrulama) kendi
 // router'larında ayrıca daha sıkı bir sınır kullanır.
 export const GLOBAL_RATE_LIMIT = { limit: 300, windowMs: 60_000 } as const;
 
 // Express uygulaması. Modüller (auth, chat, support, tools, reports, stats, academy)
-// kendi router'larını burada /api altında kaydeder; middleware'ler api/src/middlewares/ altındadır.
+// kendi router'larını burada /api altında kaydeder; middleware 'ler api/src/middlewares/ altındadır.
 // config varsayılanı, parametresiz createApp() çağıran mevcut testler (health.test.ts) içindir.
 export function createApp(config: AppConfig = loadEnv()): Express {
   const app = express();
@@ -28,6 +29,7 @@ export function createApp(config: AppConfig = loadEnv()): Express {
   // Gövde ayrıştırılmadan önce sayılır; böylece sınırı aşan istekler JSON işleme maliyeti yaratmaz.
   app.use(createRateLimit({ name: "genel", key: byIp, ...GLOBAL_RATE_LIMIT }));
   app.use(express.json({ limit: "1mb" }));
+  app.use("/api/auth", authRouter);
 
   // Örnek: app.use("/api/auth", authRouter);
   // Henüz bağlı değil: authenticate (Buse'nin verifyAccessToken'ını bekliyor) ve Hasti'nin destek
