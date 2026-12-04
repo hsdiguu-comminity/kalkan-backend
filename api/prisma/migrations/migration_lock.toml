@@ -1,0 +1,2 @@
+# Bu dosyayı elle düzenlemeyin; Prisma Migrate tarafından yönetilir.
+provider = "postgresql"
