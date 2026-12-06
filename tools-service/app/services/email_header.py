@@ -1,11 +1,11 @@
 import email
-from email import policy
 import re
+from email import policy
 from typing import Any
 
 
 def analyze_email_headers(raw_headers: str) -> dict[str, Any]:
-    """E-posta başlıklarını ayrıştırarak SPF, DKIM, DMARC ve kimlik sahtekarlığı kontrollerini yapar."""
+    """E-posta başlıklarını ayrıştırarak SPF, DKIM ve DMARC kontrollerini yapar."""
     msg = email.message_from_string(raw_headers, policy=policy.default)
 
     auth_results = msg.get("Authentication-Results", "").lower()
