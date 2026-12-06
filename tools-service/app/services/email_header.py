@@ -1,82 +1,72 @@
 import email
 from email import policy
 import re
-from typing import Dict, Any, List
+from typing import Any
 
-def analyze_email_headers(raw_headers: str) -> Dict[str, Any]:
-    """
-    E-posta başlıklarını ayrıştırarak SPF, DKIM, DMARC ve kimlik sahtekarlığı kontrollerini yapar.
-    """
+
+def analyze_email_headers(raw_headers: str) -> dict[str, Any]:
+    """E-posta başlıklarını ayrıştırarak SPF, DKIM, DMARC ve kimlik sahtekarlığı kontrollerini yapar."""
     msg = email.message_from_string(raw_headers, policy=policy.default)
-    
-    from_header = msg.get("From", "")
-    return_path = msg.get("Return-Path", "")
+
     auth_results = msg.get("Authentication-Results", "").lower()
     received_spf = msg.get("Received-SPF", "").lower()
-    
-    reasons: List[str] = []
+
+    reasons: list[str] = []
     risk_score = 0  # 0: Düşük, 1-2: Orta, 3+: Yüksek/Kritik
-    
+    details: dict[str, Any] = {}
+
+    from_header = msg.get("From", "")
+    reply_to = msg.get("Reply-To", "")
+    return_path = msg.get("Return-Path", "")
+
+    details["from"] = from_header
+    details["reply_to"] = reply_to
+    details["return_path"] = return_path
+
     # SPF Kontrolü
-    if "spf=pass" in auth_results or "pass" in received_spf:
-        reasons.append("SPF doğrulaması başarılı (Gönderici sunucu yetkili).")
-    elif "spf=fail" in auth_results or "fail" in received_spf:
-        reasons.append("SPF doğrulaması BAŞARISIZ: Gönderici sunucu e-posta atmaya yetkili değil.")
+    if "spf=fail" in auth_results or "fail" in received_spf:
+        reasons.append("SPF doğrulaması başarısız (Sender Spoofing şüphesi).")
         risk_score += 2
-    elif "spf=softfail" in auth_results or "softfail" in received_spf:
-        reasons.append("SPF şüpheli (Softfail).")
-        risk_score += 1
-    else:
-        reasons.append("SPF kaydı veya sonucu tespit edilemedi.")
-        risk_score += 1
+    elif "spf=pass" in auth_results or "pass" in received_spf:
+        details["spf"] = "pass"
 
     # DKIM Kontrolü
-    if "dkim=pass" in auth_results:
-        reasons.append("DKIM imzası geçerli (E-posta içeriği yolda değiştirilmemiş).")
-    elif "dkim=fail" in auth_results:
-        reasons.append("DKIM imzası GEÇERSİZ: Mesaj içeriği manipüle edilmiş olabilir.")
+    if "dkim=fail" in auth_results:
+        reasons.append("DKIM imzası doğrulanamadı veya geçersiz.")
         risk_score += 2
-    else:
-        reasons.append("Geçerli bir DKIM imzası bulunamadı.")
-        risk_score += 1
+    elif "dkim=pass" in auth_results:
+        details["dkim"] = "pass"
 
     # DMARC Kontrolü
-    if "dmarc=pass" in auth_results:
-        reasons.append("DMARC politikası doğrulandı.")
-    elif "dmarc=fail" in auth_results:
-        reasons.append("DMARC doğrulaması BAŞARISIZ.")
+    if "dmarc=fail" in auth_results:
+        reasons.append("DMARC politikası ihlal edildi.")
         risk_score += 2
+    elif "dmarc=pass" in auth_results:
+        details["dmarc"] = "pass"
 
-    # Gönderici Tutarsızlığı (Spoofing) Kontrolü
-    from_email_match = re.search(r'<([^>]+)>', from_header)
-    from_addr = from_email_match.group(1) if from_email_match else from_header
-    
-    return_email_match = re.search(r'<([^>]+)>', return_path)
-    return_addr = return_email_match.group(1) if return_email_match else return_path
-
-    if from_addr and return_addr:
-        from_domain = from_addr.split("@")[-1].strip().lower()
-        return_domain = return_addr.split("@")[-1].strip().lower()
+    # Gönderici ve Dönüş Adresi Tutarsızlığı
+    from_match = re.search(r"@([\w.-]+)", from_header)
+    return_match = re.search(r"@([\w.-]+)", return_path)
+    if from_match and return_match:
+        from_domain = from_match.group(1).lower()
+        return_domain = return_match.group(1).lower()
         if from_domain != return_domain:
-            reasons.append(f"Gönderici alan adı ({from_domain}) ile dönüş yolu ({return_domain}) uyuşmuyor.")
+            reasons.append(
+                f"Gönderici alan adı ({from_domain}) ile dönüş yolu ({return_domain}) uyuşmuyor."
+            )
             risk_score += 2
 
-    # Nihai risk seviyesi belirleme
-    if risk_score >= 4:
-        risk_level = "Kritik"
-    elif risk_score >= 2:
-        risk_level = "Yüksek"
-    elif risk_score == 1:
-        risk_level = "Orta"
+    if risk_score >= 3:
+        risk_level = "high"
+    elif risk_score >= 1:
+        risk_level = "medium"
     else:
-        risk_level = "Düşük"
+        risk_level = "low"
+        if not reasons:
+            reasons.append("Tüm güvenlik başlıkları geçerli görünüyor.")
 
     return {
         "risk_level": risk_level,
         "reasons": reasons,
-        "details": {
-            "from": from_header,
-            "return_path": return_path,
-            "auth_results": auth_results
-        }
+        "details": details,
     }

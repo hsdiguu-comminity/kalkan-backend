@@ -1,13 +1,16 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
-from typing import List, Optional, Literal
+
 
 class RiskResponse(BaseModel):
-    risk_level: Literal["Düşük", "Orta", "Yüksek", "Kritik", "Bilinmiyor"] = Field(
+    risk_level: Literal["low", "medium", "high", "critical"] = Field(
         ..., description="Hesaplanan risk seviyesi"
     )
-    reasons: List[str] = Field(
-        default_factory=list, description="Risk seviyesinin gerekçeleri ve tespit edilen bulgular"
+    reasons: list[str] = Field(
+        default_factory=list,
+        description="Risk seviyesinin gerekçeleri ve tespit edilen bulgular",
     )
-    details: Optional[dict] = Field(
+    details: dict | None = Field(
         default=None, description="Ham doğrulama ve analiz detayları"
     )
