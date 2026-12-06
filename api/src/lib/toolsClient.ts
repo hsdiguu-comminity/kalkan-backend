@@ -1,20 +1,34 @@
-import axios from 'axios';
-
-const TOOLS_SERVICE_URL = process.env.TOOLS_SERVICE_URL || 'http://localhost:8001';
-
-export interface RiskResult {
-  risk_level: 'Düşük' | 'Orta' | 'Yüksek' | 'Kritik' | 'Bilinmiyor';
+export interface EmailAnalysisResponse {
+  risk_level: 'low' | 'medium' | 'high' | 'critical';
+  score: number;
   reasons: string[];
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }
 
-export const toolsClient = {
-  async analyzeEmailHeader(rawHeaders: string): Promise<RiskResult> {
-    const response = await axios.post<RiskResult>(
-      `${TOOLS_SERVICE_URL}/email-header/analyze`,
-      { raw_headers: rawHeaders },
-      { timeout: 5000 }
-    );
-    return response.data;
+class ToolsClient {
+  private baseURL: string;
+
+  constructor() {
+    this.baseURL = process.env.TOOLS_SERVICE_URL || 'http://localhost:8001';
   }
-};
+
+  async analyzeEmailHeader(rawHeader: string): Promise<EmailAnalysisResponse> {
+    const response = await fetch(`${this.baseURL}/email/analyze`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        raw_header: rawHeader,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Tools service error: ${response.statusText}`);
+    }
+
+    return (await response.json()) as EmailAnalysisResponse;
+  }
+}
+
+export const toolsClient = new ToolsClient();
